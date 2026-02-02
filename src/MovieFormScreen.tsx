@@ -1,25 +1,46 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  Alert,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-  ActivityIndicator
-} from 'react-native';
-import { addMovie } from '../services/movieService';
+import React, { useState, useEffect } from 'react';
+import {View,Text,TextInput,TouchableOpacity,Alert,ScrollView,KeyboardAvoidingView,Platform,ActivityIndicator} from 'react-native';
+import { addMovie, getMovieById, updateMovie } from '../services/movieService';
 import { styles } from '../theme/styles';
-
+import { useRoute } from '@react-navigation/native';
 
 export default function MovieFormScreen({ navigation }: any) {
+  const route = useRoute();
+const movieId = (route.params as any)?.movieId;
+  
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [genre, setGenre] = useState('');
   const [year, setYear] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+
+  useEffect(() => {
+    if (movieId) {
+      loadMovieForEdit();
+    }
+  }, [movieId]);
+
+  const loadMovieForEdit = async () => {
+    setLoading(true);
+    try {
+      console.log('Cargando película para editar:', movieId);
+      const movie = await getMovieById(movieId);
+      
+      if (movie) {
+        setTitle(movie.title || '');
+        setDescription(movie.description || '');
+        setGenre(movie.genre || '');
+        setYear(movie.year?.toString() || '');
+        setIsEditing(true);
+      }
+    } catch (error) {
+      console.error('Error cargando película:', error);
+      Alert.alert('Error', 'No se pudo cargar la película para editar');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const saveMovie = async () => {
     if (!title.trim()) {
@@ -29,17 +50,27 @@ export default function MovieFormScreen({ navigation }: any) {
 
     setLoading(true);
     try {
-      console.log('Iniciando guardado de película...');
-      await addMovie(title, description, genre, year);
-      console.log('Película guardada exitosamente');
+      console.log(isEditing ? 'Editando película...' : 'Agregando película...');
+      
+      if (isEditing && movieId) {
+        await updateMovie(movieId, {
+          title,
+          description,
+          genre,
+          year: year ? parseInt(year) : undefined
+        });
+        console.log('Película editada exitosamente');
+      } else {
+        await addMovie(title, description, genre, year);
+        console.log('Película agregada exitosamente');
+      }
       
       Alert.alert(
         '¡Éxito!',
-        'Película agregada correctamente',
+        isEditing ? 'Película actualizada correctamente' : 'Película agregada correctamente',
         [{ 
           text: 'OK', 
           onPress: () => {
-            // Regresar a la lista después de guardar
             navigation.goBack();
           }
         }]
@@ -47,7 +78,7 @@ export default function MovieFormScreen({ navigation }: any) {
       
     } catch (error: any) {
       console.error('Error al guardar película:', error);
-      Alert.alert('Error', error.message || 'No se pudo agregar la película');
+      Alert.alert('Error', error.message || 'No se pudo guardar la película');
     } finally {
       setLoading(false);
     }
@@ -60,8 +91,12 @@ export default function MovieFormScreen({ navigation }: any) {
     >
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         <View style={styles.header}>
-          <Text style={styles.title}>🎬 Nueva Película</Text>
-          <Text style={styles.subtitle}>Agrega una nueva película a tu colección</Text>
+          <Text style={styles.title}>
+            {isEditing ? '✏️ Editar Película' : '🎬 Nueva Película'}
+          </Text>
+          <Text style={styles.subtitle}>
+            {isEditing ? 'Modifica los datos de tu película' : 'Agrega una nueva película a tu colección'}
+          </Text>
         </View>
 
         <View style={styles.formContainer}>
@@ -127,11 +162,13 @@ export default function MovieFormScreen({ navigation }: any) {
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <ActivityIndicator color="#fff" />
                 <Text style={[styles.buttonText, { marginLeft: 10 }]}>
-                  Guardando...
+                  {isEditing ? 'Actualizando...' : 'Guardando...'}
                 </Text>
               </View>
             ) : (
-              <Text style={styles.buttonText}>Guardar Película</Text>
+              <Text style={styles.buttonText}>
+                {isEditing ? 'Actualizar Película' : 'Guardar Película'}
+              </Text>
             )}
           </TouchableOpacity>
 

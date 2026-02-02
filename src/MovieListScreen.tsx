@@ -1,13 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import {View,Text,TouchableOpacity,ScrollView,Alert,ActivityIndicator,RefreshControl} from 'react-native';
-import { getMovies, deleteMovie, toggleMovieComplete } from '../services/movieService';
-import { styles } from '../theme/styles';
+import React, { useState, useEffect } from 'react';
+import {View,Text,FlatList,TouchableOpacity,Alert,StyleSheet,ActivityIndicator} from 'react-native';
+import { getMovies, deleteMovie } from '../services/movieService';
 
+interface Movie {
+  id: string;
+  title: string;
+  description?: string;
+  genre?: string;
+  year?: number;
+  completed: boolean;
+  createdAt: any;
+  userId: string;
+}
 
 export default function MovieListScreen({ navigation }: any) {
-  const [movies, setMovies] = useState<any[]>([]);
+  const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     loadMovies();
@@ -17,23 +25,18 @@ export default function MovieListScreen({ navigation }: any) {
     try {
       const moviesData = await getMovies();
       setMovies(moviesData);
-    } catch (error: any) {
-      Alert.alert('Error', error.message || 'No se pudieron cargar las películas');
+    } catch (error) {
+      console.error('Error cargando películas:', error);
+      Alert.alert('Error', 'No se pudieron cargar las películas');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   };
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadMovies();
-  };
-
-  const handleDelete = async (id: string, title: string) => {
+  const handleDelete = async (movieId: string, movieTitle: string) => {
     Alert.alert(
       'Eliminar Película',
-      `¿Estás seguro de eliminar "${title}"?`,
+      `¿Estás seguro de eliminar "${movieTitle}"?`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -41,10 +44,12 @@ export default function MovieListScreen({ navigation }: any) {
           style: 'destructive',
           onPress: async () => {
             try {
-              await deleteMovie(id);
-              loadMovies();
-            } catch (error: any) {
-              Alert.alert('Error', error.message || 'No se pudo eliminar la película');
+              await deleteMovie(movieId);
+              Alert.alert('Éxito', 'Película eliminada');
+              loadMovies(); // Recargar lista
+            } catch (error) {
+              console.error('Error eliminando:', error);
+              Alert.alert('Error', 'No se pudo eliminar la película');
             }
           }
         }
@@ -52,134 +57,190 @@ export default function MovieListScreen({ navigation }: any) {
     );
   };
 
-  const handleToggleComplete = async (id: string, completed: boolean, title: string) => {
-    try {
-      await toggleMovieComplete(id, completed);
-      Alert.alert(
-        'Éxito',
-        `"${title}" marcada como ${!completed ? 'vista' : 'pendiente'}`
-      );
-      loadMovies();
-    } catch (error: any) {
-      Alert.alert('Error', error.message || 'No se pudo actualizar la película');
-    }
-  };
-
-  const formatDate = (timestamp: any) => {
-    if (!timestamp || !timestamp.toDate) return 'Fecha no disponible';
-    return timestamp.toDate().toLocaleDateString('es-ES');
-  };
+  const renderMovieItem = ({ item }: { item: Movie }) => (
+    <View style={styles.movieCard}>
+      <View style={styles.movieInfo}>
+        <Text style={styles.movieTitle}>{item.title}</Text>
+        
+        <View style={styles.movieDetails}>
+          {item.genre && (
+            <Text style={styles.movieGenre}>{item.genre}</Text>
+          )}
+          {item.year && (
+            <Text style={styles.movieYear}>• {item.year}</Text>
+          )}
+        </View>
+        
+        {item.description && (
+          <Text style={styles.movieDescription} numberOfLines={2}>
+            {item.description}
+          </Text>
+        )}
+      </View>
+      
+      <View style={styles.movieActions}>
+        <TouchableOpacity
+          style={styles.editButton}
+          onPress={() => navigation.navigate('MovieForm', { movieId: item.id })}
+        >
+          <Text style={styles.buttonText}>✏️ Editar</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={() => handleDelete(item.id, item.title)}
+        >
+          <Text style={styles.buttonText}>🗑️ Eliminar</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color="#e94560" />
-        <Text style={styles.loadingText}>Cargando películas...</Text>
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          colors={['#e94560']}
-          tintColor="#e94560"
-        />
-      }
-    >
+    <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>🎬 Mis Películas</Text>
-        <Text style={styles.subtitle}>
+        <Text style={styles.headerTitle}>🎬 Mis Películas</Text>
+        <Text style={styles.headerSubtitle}>
           {movies.length} película{movies.length !== 1 ? 's' : ''} en tu colección
         </Text>
       </View>
 
       {movies.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyIcon}>📽️</Text>
-          <Text style={styles.emptyTitle}>No hay películas</Text>
-          <Text style={styles.emptyText}>
-            Comienza agregando tu primera película
+          <Text style={styles.emptyText}>No hay películas</Text>
+          <Text style={styles.emptySubtext}>
+            ¡Presiona "+" para agregar tu primera película!
           </Text>
-          <TouchableOpacity 
-            style={styles.emptyButton}
-            onPress={() => navigation.navigate('MovieForm')}
-          >
-            <Text style={styles.emptyButtonText}>Agregar Película</Text>
-          </TouchableOpacity>
         </View>
       ) : (
-        <View style={styles.moviesList}>
-          {movies.map((movie) => (
-            <View 
-              key={movie.id} 
-              style={[
-                styles.movieCard,
-                movie.completed && styles.movieCardCompleted
-              ]}
-            >
-              <View style={styles.movieHeader}>
-                <View style={styles.movieTitleContainer}>
-                  <Text style={[
-                    styles.movieTitle,
-                    movie.completed && styles.movieTitleCompleted
-                  ]}>
-                    {movie.title}
-                  </Text>
-                  {movie.year && (
-                    <Text style={styles.movieYear}>({movie.year})</Text>
-                  )}
-                </View>
-                <View style={[
-                  styles.statusBadge,
-                  movie.completed ? styles.statusCompleted : styles.statusPending
-                ]}>
-                  <Text style={styles.statusText}>
-                    {movie.completed ? '✅ VISTA' : '⏳ PENDIENTE'}
-                  </Text>
-                </View>
-              </View>
-
-              {movie.genre && (
-                <Text style={styles.movieGenre}>🎭 {movie.genre}</Text>
-              )}
-
-              {movie.description && (
-                <Text style={styles.movieDescription}>{movie.description}</Text>
-              )}
-
-              <Text style={styles.movieDate}>
-                📅 Agregada el {formatDate(movie.createdAt)}
-              </Text>
-
-              <View style={styles.movieActions}>
-                <TouchableOpacity
-                  style={[
-                    styles.actionButtonMovie,
-                    movie.completed ? styles.actionButtonPending : styles.actionButtonComplete
-                  ]}
-                  onPress={() => handleToggleComplete(movie.id, movie.completed, movie.title)}
-                >
-                  <Text style={styles.actionButtonMovieText}>
-                    {movie.completed ? 'Marcar Pendiente' : 'Marcar Vista'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.actionButtonMovie, styles.actionButtonDelete]}
-                  onPress={() => handleDelete(movie.id, movie.title)}
-                >
-                  <Text style={styles.actionButtonMovieText}>Eliminar</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </View>
+        <FlatList
+          data={movies}
+          renderItem={renderMovieItem}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContainer}
+        />
       )}
-    </ScrollView>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#1a1a2e',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#1a1a2e',
+  },
+  header: {
+    padding: 20,
+    paddingTop: 40,
+    backgroundColor: '#16213e',
+    borderBottomWidth: 1,
+    borderBottomColor: '#0f3460',
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 5,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: '#a0a0c0',
+  },
+  listContainer: {
+    padding: 15,
+  },
+  movieCard: {
+    backgroundColor: '#16213e',
+    borderRadius: 12,
+    padding: 15,
+    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: '#0f3460',
+  },
+  movieInfo: {
+    marginBottom: 15,
+  },
+  movieTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 8,
+  },
+  movieDetails: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  movieGenre: {
+    color: '#e94560',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  movieYear: {
+    color: '#888',
+    fontSize: 14,
+    marginLeft: 8,
+  },
+  movieDescription: {
+    color: '#ccc',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  movieActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  editButton: {
+    backgroundColor: '#0f3460',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  deleteButton: {
+    backgroundColor: '#e94560',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    minWidth: 80,
+    alignItems: 'center',
+  },
+  buttonText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 40,
+  },
+  emptyText: {
+    fontSize: 20,
+    color: '#fff',
+    marginBottom: 10,
+    fontWeight: 'bold',
+  },
+  emptySubtext: {
+    fontSize: 14,
+    color: '#888',
+    textAlign: 'center',
+  },
+});
